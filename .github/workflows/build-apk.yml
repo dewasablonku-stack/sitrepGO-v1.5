@@ -1,0 +1,258 @@
+
+Percakapan dengan Gemini
+kenapa ketika dibuild menjadi file apk tab 'Input Sitrep' bisa digeser? hasilnya jadi ada area kosong di pinggir kanan layar
+
+Di APK (Android WebView), masalah itu lebih mudah muncul dibanding di browser Chrome karena tiga hal:
+
+Perbedaan perilaku overflow-x di Android WebView: Sebelumnya overflow-x: hidden hanya ada di body (belum di html). Di Android WebView, ketika satu saja elemen di dalam tab Input Sitrep melebihi lebar layar (seperti 5 kolom input angka di baris Pengungsian atau input kedua tanpa min-w-0 pada baris Kelurahan, Medis, dan Kontak), WebView langsung memperlebar seluruh layout viewport sehingga seluruh halaman—termasuk header atas—bisa ikut tergeser ke kiri dan menyisakan area kosong di kanan.
+
+Skala font sistem HP di WebView: Android WebView secara default ikut terpengaruh ukuran font sistem HP (sering kali sedikit lebih besar dari tampilan di Chrome), membuat lebar minimum input dan teks di dalam grid-cols-5 atau kolom lebar tetap (w-32/w-36) mendorong kartu melewati batas layar.
+
+APK menyimpan salinan www/index.html sendiri: Berbeda dengan website di InfinityFree yang cukup refresh, APK tetap memakai file www/index.html saat waktu build.
+
+Solusinya: gunakan file index.html terbaru dari balasan sebelumnya (yang sudah menambahkan overflow-x: hidden di html, overflow-x: clip di #lapPanelSitrep, dan min-w-0 pada input/grid dinamis), timpa www/index.html di repository GitHub, lalu build ulang APK-nya.
+
+dimana file index.html nya
+
+File index.html terbaru (versi 2026.12.30.04, sudah termasuk perbaikan Banjir, auto-normalisasi draft, dan perbaikan overflow horizontal pada tab Input Sitrep) sudah saya buka kembali di panel Canvas di atas.
+
+sitrepGO! · LRB-MDMC Kota Pekalongan
+30 Des, 18.27
+Unduh/simpan file tersebut, lalu unggah ke:
+
+InfinityFree: folder htdocs/index.html
+
+GitHub (untuk rebuild APK): folder www/index.html
+
+kenapa saat di build menjadi file apk dokumen sitrep tidak bisa diunduh?
+
+Karena di dalam APK (Android WebView / Capacitor), cara unduh file berbasis blob: URL tidak didukung secara bawaan oleh Android:
+
+PDF memakai doc.save(...) (di balik layar membuat link <a download href="blob:...">).
+
+DOCX memakai sitrepTriggerDownload(blob, ...) (juga membuat <a download href="blob:...">).
+
+Di browser Chrome, link blob: langsung masuk ke folder Download. Di APK, Android WebView tidak memiliki download handler untuk URL blob:—jadi meskipun muncul notifikasi "berhasil diunduh", file-nya tidak tersimpan ke memori HP. Selain itu, project Capacitor di build-apk.yml saat ini juga belum memasang plugin penyimpanan file native (@capacitor/filesystem dan @capacitor/share).
+
+Solusinya
+Ada dua cara:
+
+Paling cepat (tanpa ubah APK): Buka aplikasi lewat browser Chrome (mdmcpekalongan.great-site.net) saat ingin mengunduh PDF/DOCX Sitrep.
+
+Perbaikan permanen di APK: Pasang plugin @capacitor/filesystem dan @capacitor/share di build-apk.yml, lalu ubah fungsi simpan di index.html agar:
+
+Di browser biasa: tetap langsung unduh lewat doc.save() / <a download>.
+
+Di APK: otomatis menyimpan file PDF/DOCX ke memori HP (folder Documents / Cache) lalu memunculkan menu Share / Simpan native Android.
+
+Mau saya langsung tambahkan dukungan simpan/share PDF & DOCX native Android ini ke index.html dan build-apk.yml (lalu perbarui sitrepgo_github_apk_ready.zip)?
+
+iya
+
+Dukungan simpan & bagikan PDF/DOCX native Android sudah ditambahkan ke index.html, sw.js, dan paket siap build GitHub di versi 2026.12.30.05:
+
+Sw
+30 Des, 18.02
+sitrepGO! · LRB-MDMC Kota Pekalongan
+30 Des, 18.27
+Ikon ZIP
+sitrepgo_github_apk_ready
+ ZIP 
+Perubahan yang diterapkan:
+
+index.html: exportSitrepPDF() dan exportSitrepDOCX() sekarang mendeteksi apakah aplikasi berjalan di APK (Capacitor); jika iya, file ditulis lewat Filesystem (CACHE) lalu membuka menu Share / Simpan native Android. Di browser biasa tetap langsung terunduh seperti semula.
+
+.github/workflows/build-apk.yml (di dalam zip): menambahkan @capacitor/filesystem@6 dan @capacitor/share@6 (tetap mode debug build, tanpa perlu setup keystore/secret).
+
+sw.js: CACHE_NAME dinaikkan ke sitrepgo-v2026.12.30.05.
+
+Ekstrak ulang sitrepgo_github_apk_ready.zip ke repository GitHub (atau perbarui www/index.html, www/sw.js, dan .github/workflows/build-apk.yml), lalu rebuild APK-nya di tab Actions. Untuk versi web InfinityFree, unggah index.html dan sw.js ke htdocs/.
+
+buatkan kode file build-apk.yaml nya
+
+YAML
+Simpan sebagai .github/workflows/build-apk.yml di repository GitHub Anda. Satu-satunya perbedaan dari versi sebelumnya adalah tambahan @capacitor/filesystem@6 @capacitor/share@6 pada langkah Install Capacitor & Asset Generator agar tombol Unduh PDF dan Unduh DOCX bekerja secara native di APK (mode debug build, tanpa perlu GitHub Secrets).
+
+saat dibuild menjadi file apk kenapa saat unduh dokumen sitrep hasilnya hanya share/ berbagi? bukan unduh file?
+
+Itu memang karena kode sebelumnya menyimpan file ke folder sementara CACHE milik aplikasi (yang tidak terlihat di File Manager), lalu otomatis memanggil Share.share(...) agar Anda bisa meneruskan atau menyimpannya ke WhatsApp, Drive, atau aplikasi File Manager. Cara itu dipilih karena bekerja di semua versi Android (10–15+) tanpa terblokir izin penyimpanan.
+
+Kalau Anda ingin hasilnya langsung tersimpan sebagai file (bukan langsung membuka menu Berbagi):
+
+Fungsi sitrepTriggerDownload() bisa diubah agar menulis langsung ke directory: 'DOCUMENTS' (misalnya di folder File Manager → Documents → sitrepGO/).
+
+Tidak perlu mengubah build-apk.yml lagi karena plugin @capacitor/filesystem@6 sudah terpasang—cukup perbarui www/index.html lalu build ulang APK.
+
+Mau saya ubah index.html agar tombol Unduh PDF dan Unduh DOCX langsung menyimpan file ke folder Documents/sitrepGO/ di HP?
+
+iya
+
+Sudah diubah ke versi 2026.12.30.06 — sekarang tombol Unduh PDF dan Unduh DOCX di dalam APK langsung menyimpan file ke memori HP di folder Documents/sitrepGO/:
+
+sitrepGO! · LRB-MDMC Kota Pekalongan
+30 Des, 18.27
+Sw
+30 Des, 18.02
+Ikon ZIP
+sitrepgo_github_apk_ready
+ ZIP 
+index.html: sitrepTriggerDownload() menulis langsung ke directory: 'DOCUMENTS' (Documents/sitrepGO/<nama-file>.pdf|.docx) lengkap dengan notifikasi lokasi simpan. Jika perangkat memblokir akses ke folder tersebut, barulah otomatis fallback ke menu Share supaya file tetap bisa disimpan.
+
+sw.js: dinaikkan ke sitrepgo-v2026.12.30.06.
+
+build-apk.yml: tidak ada perubahan (sudah memakai @capacitor/filesystem@6 dan @capacitor/share@6).
+
+Cukup perbarui www/index.html dan www/sw.js di repository GitHub lalu build ulang APK (serta unggah keduanya ke htdocs/ InfinityFree untuk versi web).
+
+ketika dibuild menjadi file apk di tab Input Sitrep bagian text box Fasilitas Kesehatan terpotong melebihi batas kotak
+
+Penyebabnya adalah pembungkus judul 6. Kesehatan / Medis dan dropdown Fasilitas Kesehatan: Tidak Ada memakai flex tanpa flex-wrap, sehingga di layar HP/WebView Android dropdown tersebut menembus batas kanan kotak.
+
+sitrepGO! · LRB-MDMC Kota Pekalongan
+30 Des, 18.27
+Sw
+30 Des, 18.02
+Sudah diperbaiki dan dinaikkan ke versi 2026.12.30.07:
+
+Ikon ZIP
+sitrepgo_github_apk_ready
+ ZIP 
+index.html: tata letak bagian 6. Kesehatan / Medis diubah menjadi vertikal (flex-col sm:flex-row) di layar HP dengan dropdown w-full max-w-full agar teks Fasilitas Kesehatan: Tidak Ada tampil penuh dan tidak terpotong di dalam kotak, lalu tombol + Tambah Penyakit rapi di bawahnya.
+
+sw.js: CACHE_NAME dinaikkan ke sitrepgo-v2026.12.30.07.
+
+Perbarui www/index.html dan www/sw.js di repository GitHub lalu build ulang APK (serta unggah keduanya ke htdocs/ InfinityFree untuk versi web). build-apk.yml tidak ada perubahan.
+
+aplikasi kurang responsif
+
+Saya sudah mengoptimalkan performa sentuh, ketik, scroll, dan tata letak responsif pada versi 2026.12.30.08:
+
+sitrepGO! · LRB-MDMC Kota Pekalongan
+30 Des, 18.27
+Sw
+30 Des, 18.02
+Ikon ZIP
+sitrepgo_github_apk_ready
+ ZIP 
+Ketik di Input Sitrep lebih ringan (debounce 450 ms): Sebelumnya, sitrepSaveDraft() menulis ulang seluruh data form ke localStorage setiap kali satu huruf diketik. Sekarang auto-save dijeda 450 ms setelah berhenti mengetik (dengan { passive: true }), sehingga input terasa lebih mulus di Android WebView.
+
+Respon ketuk & scroll lebih halus: Menambahkan touch-action: manipulation dan -webkit-tap-highlight-color: transparent pada tombol/input/link untuk mengurangi jeda sentuh, serta transform: translateZ(0) pada header dan navigasi bawah agar scroll lebih ringan.
+
+Perbaikan responsif bagian 5a: Header 5a. Kelurahan Terdampak & Ketinggian Air diberi flex-wrap supaya tombol + Tambah Baris tidak mendesak judul di layar sempit.
+
+sw.js: CACHE_NAME dinaikkan ke sitrepgo-v2026.12.30.08 (build-apk.yml tetap sama).
+
+Kalau masih ada bagian tertentu yang terasa lambat atau tampilan yang kurang pas (misalnya saat pindah tab, buka peta, muat data posko, atau mengetik di form lain), beri tahu tab mana agar saya bisa optimalkan lebih tepat.
+
+ketika dibuild menjadi apk saat membuka sitrepGO kemudian layar off dan kembali membuka aplikasi sitrepGO sering muncul blank screen coklat sekejap, bisakah menghilangkan blank screen tersebut?
+
+Bisa — sekarang sudah saya pasang perbaikan 3 lapis sekaligus pada versi 2026.12.30.10 untuk menghilangkan kedipan layar gelap/coklat saat membuka kembali sitrepGO! setelah layar mati:
+
+sitrepGO! · LRB-MDMC Kota Pekalongan
+
+Ikon ZIP
+sitrepgo_github_apk_ready
+ ZIP 
+Ikon YML
+build-apk
+name: Build Android APK (sitrepGO!)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install Capacitor & Asset Generator
+        run: |
+          npm install --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/app@6 @capacitor/splash-screen@6 @capacitor/filesystem@6 @capacitor/share@6
+          npm install --no-audit --no-fund -D @capacitor/assets@3
+
+      - name: Add Android platform
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+
+      - name: Generate Android Launcher Icons & Splash Screen
+        run: npx @capacitor/assets generate --android --iconBackgroundColor '#0B192C' --splashBackgroundColor '#0B192C'
+
+      - name: Add required Android permissions (GPS, Camera, Mic)
+        run: |
+          python3 - << 'PY'
+          path = "android/app/src/main/AndroidManifest.xml"
+          with open(path, "r", encoding="utf-8") as f:
+              xml = f.read()
+          perms = [
+              'android.permission.INTERNET',
+              'android.permission.ACCESS_FINE_LOCATION',
+              'android.permission.ACCESS_COARSE_LOCATION',
+              'android.permission.CAMERA',
+              'android.permission.RECORD_AUDIO',
+              'android.permission.MODIFY_AUDIO_SETTINGS',
+              'android.permission.READ_MEDIA_IMAGES',
+          ]
+          add_lines = []
+          for p in perms:
+              if p not in xml:
+                  add_lines.append(f'    <uses-permission android:name="{p}" />')
+          if add_lines:
+              xml = xml.replace("<application", "\n".join(add_lines) + "\n\n    <application", 1)
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(xml)
+          PY
+
+      - name: Prevent blank/dark flash on screen wake
+        run: |
+          python3 - << 'PY'
+          import os, re
+          styles_path = "android/app/src/main/res/values/styles.xml"
+          if os.path.exists(styles_path):
+              with open(styles_path, "r", encoding="utf-8") as f:
+                  xml = f.read()
+              # Match AppTheme window background to light app background (#F4F6FA)
+              # and disable Android auto force-dark flash on OEM phones
+              if 'name="AppTheme.NoActionBar"' in xml and 'android:windowBackground' not in xml:
+                  xml = re.sub(
+                      r'(<style[^>]*name="AppTheme\.NoActionBar"[^>]*>)',
+                      r'\1\n        <item name="android:windowBackground">#F4F6FA</item>\n        <item name="android:forceDarkAllowed">false</item>',
+                      xml,
+                      count=1
+                  )
+              with open(styles_path, "w", encoding="utf-8") as f:
+                  f.write(xml)
+              print("Patched styles.xml for anti-blank-flash")
+          PY
+
+      - name: Sync web assets to Android
+        run: npx cap sync android
+
+      - name: Build Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sitrepGO-android-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
